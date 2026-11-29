@@ -30,6 +30,7 @@ from django.utils.crypto import salted_hmac
 from django.utils.safestring import SafeString, mark_safe
 from djc_core.html_transformer import set_html_attributes
 
+from django_components.app_settings import app_settings
 from django_components.attributes import format_author_attributes
 from django_components.cache import get_component_media_cache, get_component_vars_cache
 from django_components.extension import OnDependenciesContext, extensions
@@ -2288,6 +2289,23 @@ def cached_script_view(
     comp_cls_id: str,
     script_type: ScriptType,
     variables_hash: str | None = None,
+) -> HttpResponse:
+    response = _cached_script_response(req, comp_cls_id, script_type, variables_hash)
+
+    # Set on every answer, 404s included. Otherwise another site could still load a URL with
+    # a `<script>` or `<link>` tag and tell an existing URL from a missing one via `onload` / `onerror`.
+    resource_policy = app_settings.CACHE_RESOURCE_POLICY
+    if resource_policy is not None:
+        response["Cross-Origin-Resource-Policy"] = resource_policy
+
+    return response
+
+
+def _cached_script_response(
+    req: HttpRequest,
+    comp_cls_id: str,
+    script_type: ScriptType,
+    variables_hash: str | None,
 ) -> HttpResponse:
     from django_components.component import get_component_by_class_id  # noqa: PLC0415
 
