@@ -128,6 +128,9 @@ class ContextBehavior(str, Enum):
 
 ReloadModeType: TypeAlias = Literal["off", "hot", "restart"]
 
+CacheResourcePolicyType: TypeAlias = Literal["same-origin", "same-site", "cross-origin"]
+_CACHE_RESOURCE_POLICY_VALUES = ("same-origin", "same-site", "cross-origin")
+
 
 class ReloadMode(str, Enum):
     """
@@ -766,6 +769,36 @@ class ComponentsSettings(NamedTuple):
     ```
     """
 
+    cache_resource_policy: CacheResourcePolicyType | None = None
+    """
+    Value of the `Cross-Origin-Resource-Policy` header on the answers from the `/components/cache/` route
+    for a well-formed URL, its 404s included. See
+    [MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cross-Origin-Resource-Policy).
+
+    - `"same-origin"` - Only pages on the same origin can load the component JS and CSS files.
+      Other sites can neither load them with `<script>` or `<link>` tags nor tell an existing URL
+      from a missing one.
+    - `"same-site"` - Pages on the same site (e.g. other subdomains) can load them too.
+    - `"cross-origin"` - Any page can load them. Use this with a cross-origin isolated page
+      (`Cross-Origin-Embedder-Policy: require-corp`) on another origin.
+    - `None` - No header is sent.
+
+    Defaults to `None`.
+
+    Do not use `"same-origin"` if pages on another origin load these files, for example when a page
+    on one domain embeds fragments rendered by your app on another domain, or when the route is
+    served from a CDN on a different origin.
+
+    Read more about
+    [why these files are public](../concepts/fundamentals/html_js_css_variables.md#js-and-css-variables-are-public).
+
+    ```python
+    COMPONENTS = ComponentsSettings(
+        cache_resource_policy="same-origin",
+    )
+    ```
+    """
+
 
 # NOTE: Some defaults depend on the Django settings, which may not yet be
 # initialized at the time that these settings are generated. For such cases
@@ -791,6 +824,7 @@ class Dynamic(Generic[T]):
 defaults = ComponentsSettings(
     autodiscover=True,
     cache=None,
+    cache_resource_policy=None,  # None | "same-origin" | "same-site" | "cross-origin"
     context_behavior=ContextBehavior.DJANGO.value,  # "django" | "isolated"
     # Root-level "components" dirs, e.g. `/path/to/proj/components/`
     dirs=Dynamic(lambda: [Path(settings.BASE_DIR) / "components"]),  # type: ignore[arg-type]
@@ -855,6 +889,7 @@ class InternalSettings:
         self._settings = ComponentsSettings(
             autodiscover=default(components_settings.autodiscover, defaults.autodiscover),
             cache=default(components_settings.cache, defaults.cache),
+            cache_resource_policy=self._prepare_cache_resource_policy(components_settings),
             dirs=default(components_settings.dirs, dirs_default),
             app_dirs=default(components_settings.app_dirs, defaults.app_dirs),
             debug_highlight_components=default(
@@ -949,6 +984,15 @@ class InternalSettings:
 
         return default(val, cast("list[str | re.Pattern]", defaults.static_files_forbidden))
 
+    def _prepare_cache_resource_policy(self, new_settings: ComponentsSettings) -> CacheResourcePolicyType | None:
+        value = default(new_settings.cache_resource_policy, defaults.cache_resource_policy)
+        if value is not None and value not in _CACHE_RESOURCE_POLICY_VALUES:
+            raise ValueError(
+                f"COMPONENTS.cache_resource_policy must be None or one of {list(_CACHE_RESOURCE_POLICY_VALUES)},"
+                f" got {value!r}"
+            )
+        return cast("CacheResourcePolicyType | None", value)
+
     def _prepare_positive_int(self, name: str, value: Any) -> int:
         # `type()` rather than `isinstance()`, because `True` is an `int` and would pass as 1.
         # The upper bound keeps a value from failing later, on each render, when added to the clock.
@@ -976,6 +1020,10 @@ class InternalSettings:
     @property
     def CACHE(self) -> str | None:
         return self._get_settings().cache
+
+    @property
+    def CACHE_RESOURCE_POLICY(self) -> CacheResourcePolicyType | None:
+        return self._get_settings().cache_resource_policy
 
     @property
     def DIRS(self) -> Sequence[str | PathLike | tuple[str, str] | tuple[str, PathLike]]:
