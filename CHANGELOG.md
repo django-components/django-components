@@ -1,5 +1,17 @@
 # Release notes
 
+## v1.0.1
+
+#### Fix
+
+- **Other sites can be stopped from loading component JS and CSS files**
+
+    The new [`COMPONENTS.cache_resource_policy`](https://django-components.github.io/django-components/docs/reference/settings/#django_components.app_settings.ComponentsSettings.cache_resource_policy)
+    setting sends a `Cross-Origin-Resource-Policy` header from the `/components/cache/` route. Set it to
+    `"same-origin"` to stop other sites from loading these files with `<script>` or `<link>` tags, and from telling
+    an existing URL from a missing one. It defaults to `None`, which sends no header, so nothing changes unless
+    you set it. See [#1776](https://github.com/django-components/django-components/issues/1776).
+
 ## v1.0.0
 
 django-components 1.0.0 is a stability release. Upgrading from 0.153.0 needs no code changes.

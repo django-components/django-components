@@ -490,6 +490,8 @@ That URL needs no login, even when the page that uses it does. This is what it m
   a `<script>` or `<link>` tag, and scripts in those pages can then read the values. Django Components adds
   no `Access-Control-Allow-Origin` header, so other sites cannot read the URL with `fetch()` unless your
   app adds that header, for example with django-cors-headers. The tags do not need that header.
+  To stop other sites from loading the URL with tags as well, set
+  [`COMPONENTS.cache_resource_policy`][ComponentsSettings.cache_resource_policy] to `"same-origin"`.
 - **Trying random URLs does not find them.** The long part of the URL has too many possible values to try.
 - **Guessing the values does not find them either.** The long part of the URL is made from the values and
   your [`SECRET_KEY`](https://docs.djangoproject.com/en/stable/ref/settings/#secret-key), so without

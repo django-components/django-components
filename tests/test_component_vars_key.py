@@ -14,6 +14,7 @@ from django.utils.crypto import salted_hmac
 
 from django_components import Component, render_dependencies, types
 from django_components import dependencies as dependencies_module
+from django_components.app_settings import InternalSettings
 from django_components.cache import get_component_vars_cache
 from django_components.dependencies import (
     Script,
@@ -216,6 +217,10 @@ class TestVariablesRouteIsPublic:
         assert "Access-Control-Allow-Origin" not in found.headers
         assert "Access-Control-Allow-Origin" not in missing.headers
 
+    def test_the_route_sends_no_resource_policy_by_default(self):
+        url = _vars_url(_make_css_component(), {"note": "shared"}, "css")
+        assert "Cross-Origin-Resource-Policy" not in Client().get(url).headers
+
     @pytest.mark.parametrize(
         ("make_component", "ext"),
         [(_make_css_component, "css"), (_make_js_component, "js")],
@@ -402,3 +407,44 @@ class TestKeysFromOlderVersions:
         assert f"{kind} variables of component" in caplog.text
         assert "django-components 0.152.0 or earlier cached" in caplog.text
         assert not [key for key in reads if key.endswith(self.OLD_KEY)]
+
+
+@djc_test
+class TestCacheRouteResourcePolicy:
+    """`COMPONENTS.cache_resource_policy` sets `Cross-Origin-Resource-Policy` on every answer of the route."""
+
+    @djc_test(components_settings={"cache_resource_policy": "same-origin"})
+    @pytest.mark.parametrize(
+        ("make_component", "ext"),
+        [(_make_css_component, "css"), (_make_js_component, "js")],
+    )
+    def test_sent_on_every_answer(self, make_component, ext):
+        comp_cls = make_component()
+        client = Client()
+        responses = {
+            "found": client.get(_vars_url(comp_cls, {"note": "x"}, ext)),
+            # A miss must carry it too, or another site could tell a hit from a miss with `onerror`.
+            "missing_entry": client.get(f"/components/cache/{comp_cls.class_id}.{'0' * 32}.{ext}"),
+            "unknown_component": client.get(f"/components/cache/NoSuchComponent_000000.{ext}"),
+            "wrong_method": client.post(f"/components/cache/{comp_cls.class_id}.{ext}"),
+        }
+        assert [r.status_code for r in responses.values()] == [200, 404, 404, 405]
+        for name, response in responses.items():
+            assert response.headers.get("Cross-Origin-Resource-Policy") == "same-origin", name
+
+    @pytest.mark.parametrize("value", ["same-site", "cross-origin"])
+    def test_other_values_are_sent_as_given(self, value):
+        @djc_test(components_settings={"cache_resource_policy": value})
+        def check():
+            url = _vars_url(_make_css_component(), {"note": "x"}, "css")
+            assert Client().get(url).headers["Cross-Origin-Resource-Policy"] == value
+
+        check()
+
+    @pytest.mark.parametrize("value", ["same_origin", "SAME-ORIGIN", "none", True, 1])
+    def test_invalid_values_are_rejected(self, value):
+        with (
+            override_settings(COMPONENTS={"cache_resource_policy": value}),
+            pytest.raises(ValueError, match=r"COMPONENTS\.cache_resource_policy"),
+        ):
+            InternalSettings()._load_settings()
