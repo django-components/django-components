@@ -766,6 +766,17 @@ class ComponentsSettings(NamedTuple):
     ```
     """
 
+    cache_cross_origin_resource_policy: Literal["same-origin", "same-site", "cross-origin", "", False] | None = None
+    """
+    Value of the `Cross-Origin-Resource-Policy` header sent on responses from the
+    `/components/cache/` route (including error responses such as 404).
+
+    Defaults to `"same-origin"`.
+
+    Set to `"same-site"` or `"cross-origin"` if component JS/CSS files are loaded from
+    another subdomain or origin, or to `""` / `False` to omit the header.
+    """
+
 
 # NOTE: Some defaults depend on the Django settings, which may not yet be
 # initialized at the time that these settings are generated. For such cases
@@ -824,6 +835,7 @@ defaults = ComponentsSettings(
     template_cache_size=128,
     vars_cache_max_age=24 * 60 * 60,
     vars_cache_max_bytes=64 * 1024 * 1024,
+    cache_cross_origin_resource_policy="same-origin",
 )
 # --endsnippet:defaults--
 # fmt: on
@@ -884,6 +896,7 @@ class InternalSettings:
                 "vars_cache_max_bytes",
                 default(components_settings.vars_cache_max_bytes, defaults.vars_cache_max_bytes),
             ),
+            cache_cross_origin_resource_policy=self._prepare_cache_corp(components_settings),
         )
 
     def _get_settings(self) -> ComponentsSettings:
@@ -948,6 +961,21 @@ class InternalSettings:
             val = new_settings.forbidden_static_files
 
         return default(val, cast("list[str | re.Pattern]", defaults.static_files_forbidden))
+
+    def _prepare_cache_corp(
+        self, new_settings: ComponentsSettings
+    ) -> Literal["same-origin", "same-site", "cross-origin", "", False]:
+        val = default(
+            new_settings.cache_cross_origin_resource_policy,
+            defaults.cache_cross_origin_resource_policy,
+        )
+        valid_values = ("same-origin", "same-site", "cross-origin", "", False)
+        if val not in valid_values:
+            raise ValueError(
+                f"Invalid value for 'cache_cross_origin_resource_policy': {val!r}."
+                " Must be one of: 'same-origin', 'same-site', 'cross-origin', '', False."
+            )
+        return cast("Literal['same-origin', 'same-site', 'cross-origin', '', False]", val)
 
     def _prepare_positive_int(self, name: str, value: Any) -> int:
         # `type()` rather than `isinstance()`, because `True` is an `int` and would pass as 1.
@@ -1028,6 +1056,11 @@ class InternalSettings:
     @property
     def VARS_CACHE_MAX_BYTES(self) -> int:
         return self._get_settings().vars_cache_max_bytes  # type: ignore[return-value]
+
+    @property
+    def CACHE_CROSS_ORIGIN_RESOURCE_POLICY(self) -> str:
+        val = self._get_settings().cache_cross_origin_resource_policy
+        return val or ""
 
     @property
     def STATIC_FILES_ALLOWED(self) -> Sequence[str | re.Pattern]:

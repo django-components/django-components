@@ -216,6 +216,47 @@ class TestVariablesRouteIsPublic:
         assert "Access-Control-Allow-Origin" not in found.headers
         assert "Access-Control-Allow-Origin" not in missing.headers
 
+    def test_the_route_sends_corp_header_by_default(self):
+        comp_cls = _make_css_component()
+        url = _vars_url(comp_cls, {"note": "shared"}, "css")
+        client = Client()
+        found = client.get(url)
+        missing_vars = client.get(f"/components/cache/{comp_cls.class_id}.{'0' * 32}.css")
+        missing_comp = client.get("/components/cache/DoesNotExist_000000.css")
+        not_allowed = client.post(url)
+        assert found.status_code == 200
+        assert missing_vars.status_code == 404
+        assert missing_comp.status_code == 404
+        assert not_allowed.status_code == 405
+        for resp in (found, missing_vars, missing_comp, not_allowed):
+            assert resp.headers["Cross-Origin-Resource-Policy"] == "same-origin"
+
+    @djc_test(components_settings={"cache_cross_origin_resource_policy": "same-site"})
+    def test_the_route_respects_custom_corp_header(self):
+        comp_cls = _make_css_component()
+        url = _vars_url(comp_cls, {"note": "shared"}, "css")
+        response = Client().get(url)
+        assert response.status_code == 200
+        assert response.headers["Cross-Origin-Resource-Policy"] == "same-site"
+
+    @djc_test(components_settings={"cache_cross_origin_resource_policy": False})
+    def test_the_route_omits_corp_header_when_disabled(self):
+        comp_cls = _make_css_component()
+        url = _vars_url(comp_cls, {"note": "shared"}, "css")
+        response = Client().get(url)
+        assert response.status_code == 200
+        assert "Cross-Origin-Resource-Policy" not in response.headers
+
+    def test_invalid_corp_header_raises(self):
+        from django.test import override_settings
+
+        from django_components.app_settings import InternalSettings
+
+        s = InternalSettings()
+        with override_settings(COMPONENTS={"cache_cross_origin_resource_policy": "invalid"}):
+            with pytest.raises(ValueError, match="cache_cross_origin_resource_policy"):
+                _ = s.CACHE_CROSS_ORIGIN_RESOURCE_POLICY
+
     @pytest.mark.parametrize(
         ("make_component", "ext"),
         [(_make_css_component, "css"), (_make_js_component, "js")],
