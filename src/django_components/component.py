@@ -294,6 +294,9 @@ class ComponentVars(NamedTuple):
 
     Otherwise, `slots` will be a plain dict.
 
+    See [Access fills](../concepts/fundamentals/slots.md#access-fills) for examples of
+    checking whether a slot was filled in a Django template or in Python.
+
     Examples:
         With `Slots` class:
 
