@@ -2283,6 +2283,15 @@ def _get_content_types(script_type: ScriptType) -> str:
     return _CONTENT_TYPES[script_type]
 
 
+def _apply_cache_corp_header(response: HttpResponse) -> HttpResponse:
+    from django_components.app_settings import app_settings  # noqa: PLC0415
+
+    corp = app_settings.CACHE_CROSS_ORIGIN_RESOURCE_POLICY
+    if corp:
+        response["Cross-Origin-Resource-Policy"] = corp
+    return response
+
+
 def cached_script_view(
     req: HttpRequest,
     comp_cls_id: str,
@@ -2292,25 +2301,25 @@ def cached_script_view(
     from django_components.component import get_component_by_class_id  # noqa: PLC0415
 
     if req.method != "GET":
-        return HttpResponseNotAllowed(["GET"])
+        return _apply_cache_corp_header(HttpResponseNotAllowed(["GET"]))
 
     try:
         comp_cls = get_component_by_class_id(comp_cls_id)
     except KeyError:
-        return HttpResponseNotFound()
+        return _apply_cache_corp_header(HttpResponseNotFound())
 
     script_obj = get_script(script_type, comp_cls, variables_hash)
     if script_obj is None:
-        return HttpResponseNotFound()
+        return _apply_cache_corp_header(HttpResponseNotFound())
 
     # Return the content (not the full HTML tag) for the HTTP response
     if script_obj.content is None:
         # External script/style - this shouldn't happen for cached scripts, but just in case
-        return HttpResponseBadRequest(b"No content found for cached script")
+        return _apply_cache_corp_header(HttpResponseBadRequest(b"No content found for cached script"))
 
     content_type = _get_content_types(script_type)
     content = script_obj.content.encode()
-    return HttpResponse(content=content, content_type=content_type)
+    return _apply_cache_corp_header(HttpResponse(content=content, content_type=content_type))
 
 
 # Only one part of each URL below is open-ended. With two or more, as in `<str:a>.<str:b>.<str:c>`,
